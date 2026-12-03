@@ -1,5 +1,8 @@
 package com.moneyManager.moneylens.ui.voiceScreen
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +52,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneyManager.moneylens.ui.commonUiElements.CommonTopBar
 
 /**
@@ -59,15 +66,57 @@ import com.moneyManager.moneylens.ui.commonUiElements.CommonTopBar
 fun VoiceInputScreen(
     modifier: Modifier = Modifier,
     title: String = "Voice Search",
-    listeningText: String = "Listening...",
-    voiceLevel: Float = 0f,
     showAutoSearchChip: Boolean = true,
     onBack: () -> Unit = {},
     onMore: () -> Unit = {},
-    onSpeakNowClick: () -> Unit = {},
     onModeSelected: () -> Unit = {}
 ) {
 
+    val viewModel: VoiceScreenViewmodel = hiltViewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        viewModel.initializeSpeechRecognizer(context.applicationContext)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.startListening()
+        } else {
+            viewModel.onMicrophonePermissionDenied()
+        }
+    }
+
+    VoiceInputScreenContent(
+        uiState = uiState,
+        modifier = modifier,
+        title = title,
+        onBack = onBack,
+        onMore = onMore,
+        onStartListening = {
+            if (viewModel.hasMicrophonePermission()) {
+                viewModel.startListening()
+            } else {
+                permissionLauncher.launch(
+                    Manifest.permission.RECORD_AUDIO
+                )
+            }
+        }
+    )
+}
+
+@Composable
+fun VoiceInputScreenContent(
+    uiState: VoiceInputUiState,
+    modifier: Modifier = Modifier,
+    title: String = "Voice Search",
+    onBack: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onStartListening: () -> Unit = {}
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -86,20 +135,31 @@ fun VoiceInputScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            // Position the elements proportionally, like Google Voice Search
+            val errorMessage = uiState.errorMessage
+            val isError = !errorMessage.isNullOrBlank()
+            val statusText = when {
+                uiState.isListening -> "Listening..."
+                uiState.isProcessing -> "Thinking..."
+                errorMessage != null -> errorMessage
+                else -> "Speak now"
+            }
+
             Text(
-                text = listeningText,
-                color = Color(0xFF202124),
-                fontSize = 43.sp,
-                fontWeight = FontWeight.Normal,
+                text = statusText,
+                color = if (isError) Color(0xFFD32F2F) else Color(0xFF202124),
+                fontSize = if (isError) 20.sp else 38.sp,
+                lineHeight = if (isError) 26.sp else 44.sp,
+                fontWeight = if (isError) FontWeight.Medium else FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = maxHeight * 0.18f)
+                    .offset(y = if (isError) maxHeight * 0.15f else maxHeight * 0.18f)
+                    .fillMaxWidth(0.85f)
+                    .padding(horizontal = 16.dp)
             )
 
             ListeningBars(
-                voiceLevel = voiceLevel.coerceIn(0f, 1f),
+                isAnimating = uiState.isListening || uiState.isProcessing,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = maxHeight * 0.44f)
@@ -107,7 +167,8 @@ fun VoiceInputScreen(
 
             SpeakNowButton(
                 text = "Speak now",
-                onClick = onSpeakNowClick,
+                isListening = uiState.isListening || uiState.isProcessing,
+                onClick = onStartListening,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = maxHeight * 0.68f)
@@ -120,6 +181,7 @@ fun VoiceInputScreen(
 @Composable
 private fun SpeakNowButton(
     text: String = "Speak now",
+    isListening: Boolean = false,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -130,6 +192,7 @@ private fun SpeakNowButton(
     }
 
     val isPressed by interactionSource.collectIsPressedAsState()
+    val showInnerShadow = isPressed || isListening
 
     // Soft glass background
     val glassBrush = Brush.linearGradient(
@@ -155,9 +218,9 @@ private fun SpeakNowButton(
     Row(
         modifier = modifier
 
-            // IDLE: Soft raised outer shadow
+            // IDLE / COMPLETED: Soft raised outer shadow
             .then(
-                if (!isPressed) {
+                if (!showInnerShadow) {
                     Modifier.dropShadow(
                         shape = shape,
                         shadow = Shadow(
@@ -188,9 +251,9 @@ private fun SpeakNowButton(
                 shape = CircleShape
             )
 
-            // PRESSED: Inner blue-violet shadow
+            // PRESSED / LISTENING: Inner blue-violet shadow
             .then(
-                if (isPressed) {
+                if (showInnerShadow) {
                     Modifier.innerShadow(
                         shape = shape,
                         shadow = Shadow(
@@ -242,53 +305,74 @@ private fun SpeakNowButton(
 
 
 
-
 @Composable
 private fun ListeningBars(
-    voiceLevel: Float,
+    isAnimating: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "listening_bars")
 
-    val h1 by transition.animateFloat(
-        initialValue = 82f,
-        targetValue = 126f,
-        animationSpec = infiniteRepeatable(tween(680, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bar_1"
-    )
-    val h2 by transition.animateFloat(
-        initialValue = 120f,
-        targetValue = 78f,
-        animationSpec = infiniteRepeatable(tween(760, delayMillis = 110, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bar_2"
-    )
-    val h3 by transition.animateFloat(
-        initialValue = 88f,
-        targetValue = 124f,
-        animationSpec = infiniteRepeatable(tween(720, delayMillis = 210, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bar_3"
-    )
-    val h4 by transition.animateFloat(
-        initialValue = 126f,
-        targetValue = 84f,
-        animationSpec = infiniteRepeatable(tween(810, delayMillis = 70, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "bar_4"
-    )
+    if (isAnimating) {
+        val transition = rememberInfiniteTransition(label = "listening_bars")
 
-    val heights = listOf(h1, h2, h3, h4)
+        val animatedH1 by transition.animateFloat(
+            initialValue = 82f,
+            targetValue = 126f,
+            animationSpec = infiniteRepeatable(
+                tween(680, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "bar_1"
+        )
+        val animatedH2 by transition.animateFloat(
+            initialValue = 120f,
+            targetValue = 78f,
+            animationSpec = infiniteRepeatable(
+                tween(760, delayMillis = 110, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "bar_2"
+        )
+        val animatedH3 by transition.animateFloat(
+            initialValue = 88f,
+            targetValue = 124f,
+            animationSpec = infiniteRepeatable(
+                tween(720, delayMillis = 210, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "bar_3"
+        )
+        val animatedH4 by transition.animateFloat(
+            initialValue = 126f,
+            targetValue = 84f,
+            animationSpec = infiniteRepeatable(
+                tween(810, delayMillis = 70, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "bar_4"
+        )
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        heights.forEachIndexed { index, animatedHeight ->
-            ListeningBar(
-                height = (animatedHeight + voiceLevel * (if (index % 2 == 0) 25f else 18f)).dp
-            )
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(animatedH1, animatedH2, animatedH3, animatedH4).forEach {
+                ListeningBar(height = it.dp)
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(82.dp, 120.dp, 88.dp, 126.dp).forEach {
+                ListeningBar(height = it)
+            }
         }
     }
 }
+
 
 @Composable
 private fun ListeningBar(height: Dp) {
@@ -342,6 +426,47 @@ private fun ListeningBar(height: Dp) {
 
 @Preview(showBackground = true)
 @Composable
-fun VoiceInputScreenPreview() {
-    VoiceInputScreen()
+fun VoiceInputScreenIdlePreview() {
+    VoiceInputScreenContent(
+        uiState = VoiceInputUiState()
+    )
 }
+
+@Preview(showBackground = true)
+@Composable
+fun VoiceInputScreenErrorPreview() {
+    VoiceInputScreenContent(
+        uiState = VoiceInputUiState(
+            errorMessage = "Speech recognition failed. Please try again."
+        )
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+fun VoiceInputScreenListeningPreview() {
+    VoiceInputScreenContent(
+        uiState = VoiceInputUiState(
+            isListening = true
+        )
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+fun SpeakNowButtonPreview() {
+    Column(
+        modifier = Modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        SpeakNowButton(
+            text = "Idle State (Outer Shadow)",
+            isListening = false
+        )
+        SpeakNowButton(
+            text = "Listening State (Inner Shadow)",
+            isListening = true
+        )
+    }
+}
+
