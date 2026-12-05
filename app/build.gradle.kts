@@ -94,4 +94,7 @@ dependencies {
     implementation("com.google.firebase:firebase-ai")
     implementation("com.google.firebase:firebase-appcheck-debug")
     implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta07")
+    // On-device AI inference
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+
 }

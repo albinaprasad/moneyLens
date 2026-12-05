@@ -1,3 +1,4 @@
+
 package com.moneyManager.moneylens.ui.Settings
 
 import androidx.compose.animation.core.LinearEasing
@@ -31,17 +32,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +52,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-// Color Palette matched to the UI reference[cite: 1]
+// Color Palette
 val DarkHeaderBg = Color(0xFF1C1C1E)
 val DarkCardBg = Color(0xFF262629)
 val DarkIconButtonBg = Color(0xFF2C2C2E)
@@ -86,33 +90,47 @@ data class SettingsMenuItem(
     val onClick: () -> Unit = {}
 )
 
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     onBackClick: () -> Unit = {},
-    onActionClick: () -> Unit = {}
+    onActionClick: () -> Unit = {},
+    viewModel: SettingsViewmodal = hiltViewModel()
 ) {
-    // Dummy states for top toggle cards[cite: 1]
-    val quickToggles = remember {
-        mutableStateListOf(
-            QuickSettingToggle("notif", "Notifications", Icons.Outlined.Notifications, true),
-            QuickSettingToggle("dark", "Dark Mode", Icons.Outlined.DarkMode, false),
-            QuickSettingToggle("bio", "Biometric", Icons.Outlined.Fingerprint, true)
-        )
-    }
+    val offlineAiState by viewModel.offlineAiState.collectAsStateWithLifecycle()
 
-    // Requested bottom selection items[cite: 1]
+
     val bottomMenuItems = remember {
         listOf(
-            SettingsMenuItem("Invite Friends", Icons.Outlined.PersonAdd, "Earn $10 per referral"),
-            SettingsMenuItem("Rate Us", Icons.Outlined.StarOutline, "Love the app? Let us know"),
-            SettingsMenuItem("Feedback", Icons.Outlined.RateReview, "Share your thoughts"),
-            SettingsMenuItem("FAQ", Icons.AutoMirrored.Outlined.HelpOutline, "Common questions answered"),
-            SettingsMenuItem("About", Icons.Outlined.Info, "Version 2.4.1 (Build 108)")
+            SettingsMenuItem(
+                "Invite Friends",
+                Icons.Outlined.PersonAdd,
+                "Earn $10 per referral"
+            ),
+            SettingsMenuItem(
+                "Rate Us",
+                Icons.Outlined.StarOutline,
+                "Love the app? Let us know"
+            ),
+            SettingsMenuItem(
+                "Feedback",
+                Icons.Outlined.RateReview,
+                "Share your thoughts"
+            ),
+            SettingsMenuItem(
+                "FAQ",
+                Icons.AutoMirrored.Outlined.HelpOutline,
+                "Common questions answered"
+            ),
+            SettingsMenuItem(
+                "About",
+                Icons.Outlined.Info,
+                "Version 2.4.1 (Build 108)"
+            )
         )
     }
 
-    // Inbuilt Material 3 Expressive shapes used by LoadingIndicator to morph the outer container
     val expressiveShapes = remember {
         listOf(
             MaterialShapes.Pentagon,
@@ -146,6 +164,7 @@ fun SettingsScreen(
             .background(LightContentBg)
     ) {
 
+        // HEADER
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -154,16 +173,18 @@ fun SettingsScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Top Bar (Back Button, Title, Trailing Icon)[cite: 1]
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     CircularHeaderButton(
                         icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "Back",
@@ -186,11 +207,11 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Slow-morphing Material 3 Expressive LoadingIndicator behind a static inner icon
                 Box(
                     modifier = Modifier.size(92.dp),
                     contentAlignment = Alignment.Center
                 ) {
+
                     LoadingIndicator(
                         progress = { slowProgress },
                         modifier = Modifier.fillMaxSize(),
@@ -198,7 +219,6 @@ fun SettingsScreen(
                         polygons = expressiveShapes
                     )
 
-                    // Inner icon/image stays static while the outer expressive shape morphs
                     Icon(
                         imageVector = Icons.Outlined.Person,
                         contentDescription = "Profile Avatar",
@@ -229,14 +249,42 @@ fun SettingsScreen(
             }
         }
 
-        // --- BOTTOM LIGHT SELECTION LIST ---
+        // SETTINGS LIST
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(top = 24.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                top = 24.dp,
+                bottom = 32.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+
+            // OFFLINE AI CARD
+
+            item {
+                OfflineAiCard(
+                    isModelDownloaded = offlineAiState.isModelDownloaded,
+                    isDownloading = offlineAiState.isDownloading,
+                    downloadProgress = offlineAiState.downloadProgress,
+                    onDownloadClick = viewModel::downloadModel
+                )
+            }
+
+            if (offlineAiState.errorMessage != null) {
+                item {
+                    Text(
+                        text = offlineAiState.errorMessage.orEmpty(),
+                        color = Color.Red,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+            }
+
+
+
             items(bottomMenuItems) { menuItem ->
                 SettingsSelectionRow(item = menuItem)
             }
@@ -244,6 +292,7 @@ fun SettingsScreen(
     }
 }
 
+// HEADER BUTTON
 @Composable
 private fun CircularHeaderButton(
     icon: ImageVector,
@@ -255,7 +304,11 @@ private fun CircularHeaderButton(
             .size(42.dp)
             .clip(CircleShape)
             .background(DarkIconButtonBg)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+            .border(
+                1.dp,
+                Color.White.copy(alpha = 0.08f),
+                CircleShape
+            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -268,55 +321,141 @@ private fun CircularHeaderButton(
     }
 }
 
+// OFFLINE AI CARD
 @Composable
-private fun QuickToggleCard(
-    item: QuickSettingToggle,
-    modifier: Modifier = Modifier,
-    onToggle: () -> Unit
+private fun OfflineAiCard(
+    isModelDownloaded: Boolean,
+    isDownloading: Boolean,
+    downloadProgress: Int,
+    onDownloadClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier
-            .height(92.dp)
-            .clickable { onToggle() },
-        shape = RoundedCornerShape(16.dp),
-        color = DarkCardBg,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (item.initialState) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f)
-        )
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, CardBorderColor),
+        shadowElevation = 0.5.dp
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = item.title,
-                tint = if (item.initialState) Color.White else TextSecondaryLight,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Icon(
+                    imageVector = Icons.Outlined.CloudDownload,
+                    contentDescription = "Offline AI",
+                    tint = IconTintDark,
+                    modifier = Modifier.size(26.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+
+                    Text(
+                        text = "Offline AI",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimaryDark
+                    )
+
+                    Text(
+                        text = "Gemma 3 1B",
+                        fontSize = 13.sp,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+
+                Text(
+                    text = when {
+                        isModelDownloaded -> "Ready"
+                        isDownloading -> "Downloading"
+                        else -> "Not installed"
+                    },
+                    color = when {
+                        isModelDownloaded -> Color(0xFF10B981)
+                        isDownloading -> Color(0xFF2563EB)
+                        else -> Color(0xFF94A3B8)
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
             Text(
-                text = item.title,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
+                text = "Download the AI model once to understand and create transactions completely offline.",
+                fontSize = 13.sp,
+                color = Color(0xFF64748B)
             )
-            Spacer(modifier = Modifier.height(2.dp))
+
+            if (isDownloading) {
+
+                LinearProgressIndicator(
+                    progress = { downloadProgress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF2563EB)
+                )
+
+                Text(
+                    text = "$downloadProgress% downloaded",
+                    fontSize = 12.sp,
+                    color = Color(0xFF64748B)
+                )
+            }
+
+            if (!isModelDownloaded) {
+
+                Button(
+                    onClick = onDownloadClick,
+                    enabled = !isDownloading,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1C1C1E)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+
+                    if (isDownloading) {
+
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Text("Downloading...")
+
+                    } else {
+                        Text("Download AI Model")
+                    }
+                }
+
+            } else {
+
+                Text(
+                    text = "Your AI model is ready to use offline.",
+                    color = Color(0xFF10B981),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
             Text(
-                text = if (item.initialState) "ON" else "OFF",
-                color = if (item.initialState) SwitchActiveColor else TextSecondaryLight,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
+                text = "Download size: approximately 557 MB",
+                fontSize = 11.sp,
+                color = Color(0xFF94A3B8)
             )
         }
     }
 }
 
+// SETTINGS MENU ROW
 @Composable
 private fun SettingsSelectionRow(item: SettingsMenuItem) {
     Surface(
@@ -370,7 +509,10 @@ private fun SettingsSelectionRow(item: SettingsMenuItem) {
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true)
+@Preview(
+    showBackground = true,
+    showSystemUi = true
+)
 @Composable
 fun SettingsScreenPreview() {
     MaterialTheme {

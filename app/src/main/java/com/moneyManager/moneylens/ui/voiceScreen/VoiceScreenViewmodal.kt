@@ -9,12 +9,14 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.moneyManager.moneylens.Ai_Handling.GeminiService
 import com.moneyManager.moneylens.ui.utils.AudioPermissionChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class VoiceInputUiState(
@@ -64,7 +66,9 @@ class VoiceScreenViewmodel @Inject constructor(
             )
         }
 
+
         override fun onResults(results: Bundle?) {
+
             val spokenText = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -72,18 +76,60 @@ class VoiceScreenViewmodel @Inject constructor(
 
             Log.d("VoiceInput", "Recognized text: $spokenText")
 
+            if (spokenText.isBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    isListening = false,
+                    isProcessing = false,
+                    voiceLevel = 0f,
+                    errorMessage = "Couldn't recognize your speech. Please try again."
+                )
+                return
+            }
+
+            // Show recognized text and start AI processing.
             _uiState.value = _uiState.value.copy(
                 isListening = false,
-                isProcessing = false,
+                isProcessing = true,
                 recognizedText = spokenText,
+                aiResponse = "",
                 voiceLevel = 0f,
-                errorMessage = if (spokenText.isBlank()) {
-                    "Couldn't recognize your speech. Please try again."
-                } else {
-                    null
-                }
+                errorMessage = null
             )
+
+            // Send recognized text to the offline AI.
+            viewModelScope.launch {
+
+                try {
+
+                    val response = geminiService.generateTransactionResponse(
+                        spokenText
+                    )
+
+                    Log.d("VoiceInput", "Gemma response: $response")
+
+                    _uiState.value = _uiState.value.copy(
+                        isProcessing = false,
+                        aiResponse = response,
+                        errorMessage = null
+                    )
+
+                } catch (exception: Exception) {
+
+                    Log.e(
+                        "VoiceInput",
+                        "Offline AI processing failed",
+                        exception
+                    )
+
+                    _uiState.value = _uiState.value.copy(
+                        isProcessing = false,
+                        errorMessage = exception.message
+                            ?: "Unable to process your transaction."
+                    )
+                }
+            }
         }
+
 
         override fun onError(error: Int) {
             _uiState.value = _uiState.value.copy(
