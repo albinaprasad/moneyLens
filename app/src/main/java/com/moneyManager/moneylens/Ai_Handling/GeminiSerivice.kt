@@ -16,46 +16,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class GeminiService @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val models: AiDownloadManager
 ) {
 
     private var engine: Engine? = null
 
     private val engineMutex = Mutex()
 
-    private val modelFile: File
-        get() = File(
-            File(context.filesDir, Constants.MODEL_DIRECTORY),
-            Constants.MODEL_FILE_NAME
-        )
-
-    fun isModelDownloaded(): Boolean {
-        return modelFile.exists() && modelFile.length() > 0L
-    }
-
-    fun getModelPath(): String? {
-        return if (isModelDownloaded()) {
-            modelFile.absolutePath
-        } else {
-            null
-        }
-    }
-
     private suspend fun initializeEngine() {
         if (engine != null) return
 
-        check(isModelDownloaded()) {
+        check(models.isModelDownloaded()) {
             "Offline AI model is not downloaded."
         }
 
         val config = EngineConfig(
-            modelPath = modelFile.absolutePath,
+            modelPath = models.modelFile.absolutePath,
             backend = Backend.CPU(),
             cacheDir = context.cacheDir.absolutePath
         )
@@ -80,6 +62,7 @@ class GeminiService @Inject constructor(
         }
 
         extractTransaction(spokenText) {
+            if (!models.isModelDownloaded()) return@extractTransaction ""
             try {
                 engineMutex.withLock {
                     initializeEngine()

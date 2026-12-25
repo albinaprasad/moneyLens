@@ -4,49 +4,65 @@ package com.moneyManager.moneylens.Ai_Handling
 import android.content.Context
 import com.moneyManager.moneylens.ui.utils.Constants
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class OfflineAiUiState(
+    val isModelDownloaded: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Int = 0,
+    val errorMessage: String? = null
+)
+
 @Singleton
-class  AiDownloadManager @Inject constructor(
+class AiDownloadManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
+    // Both entry points observe the same job, even after a screen is dismissed.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val modelFile = File(context.filesDir, "${Constants.MODEL_DIRECTORY}/${Constants.MODEL_FILE_NAME}")
+    private val _state = MutableStateFlow(OfflineAiUiState(isModelDownloaded = isModelDownloaded()))
+    val state = _state.asStateFlow()
 
-    suspend fun downloadModel(
-        onProgress: (Int) -> Unit = {}
-    ): Result<File> = withContext(Dispatchers.IO) {
+    @Synchronized
+    fun refresh() {
+        val installed = isModelDownloaded()
+        if (!_state.value.isDownloading && _state.value.isModelDownloaded != installed) {
+            _state.value = OfflineAiUiState(isModelDownloaded = installed)
+        }
+    }
 
-        val modelDirectory = File(
-            context.filesDir,
-            Constants.MODEL_DIRECTORY
-        )
-
-        val modelFile = File(
-            modelDirectory,
-            Constants.MODEL_FILE_NAME
-        )
-
-        val temporaryFile = File(
-            modelDirectory,
-            "${Constants.MODEL_FILE_NAME}.download"
-        )
-
-        try {
-            // Clean up 0-byte model file if previous download failed
-            if (modelFile.exists() && modelFile.length() == 0L) {
-                modelFile.delete()
+    @Synchronized
+    fun startDownload() {
+        refresh()
+        if (_state.value.isDownloading || _state.value.isModelDownloaded) return
+        _state.value = OfflineAiUiState(isDownloading = true)
+        scope.launch {
+            val result = downloadModel { progress ->
+                _state.value = _state.value.copy(downloadProgress = progress)
             }
+            _state.value = result.fold(
+                onSuccess = { OfflineAiUiState(isModelDownloaded = true, downloadProgress = 100) },
+                onFailure = {
+                    OfflineAiUiState(errorMessage = "Download failed. Check your connection and free storage, then try again.")
+                }
+            )
+        }
+    }
 
-            // Reuse the model if it is already downloaded and non-empty.
-            if (modelFile.exists() && modelFile.length() > 0L) {
-                onProgress(100)
-                return@withContext Result.success(modelFile)
-            }
+    private fun downloadModel(onProgress: (Int) -> Unit): Result<File> {
+        val modelDirectory = requireNotNull(modelFile.parentFile)
+        val temporaryFile = File(modelDirectory, "${Constants.MODEL_FILE_NAME}.download")
+        return try {
 
             if (!modelDirectory.exists()) {
                 modelDirectory.mkdirs()
@@ -99,7 +115,7 @@ class  AiDownloadManager @Inject constructor(
                     )
                 }
 
-                val totalBytes = finalConnection.contentLengthLong
+                val totalBytes = Constants.MODEL_SIZE_BYTES
 
                 finalConnection.inputStream.use { input ->
                     temporaryFile.outputStream().buffered().use { output ->
@@ -109,6 +125,7 @@ class  AiDownloadManager @Inject constructor(
                         )
 
                         var downloadedBytes = 0L
+                        var lastProgress = 0
                         var bytesRead: Int
 
                         while (input.read(buffer).also {
@@ -118,34 +135,21 @@ class  AiDownloadManager @Inject constructor(
                             output.write(buffer, 0, bytesRead)
                             downloadedBytes += bytesRead
 
-                            if (totalBytes > 0L) {
-                                val progress =
-                                    (downloadedBytes * 100 / totalBytes)
-                                        .toInt()
-
-                                onProgress(progress.coerceIn(0, 100))
+                            check(downloadedBytes <= totalBytes)
+                            val progress = (downloadedBytes * 100 / totalBytes).toInt().coerceAtMost(99)
+                            if (progress != lastProgress) {
+                                onProgress(progress)
+                                lastProgress = progress
                             }
                         }
                     }
                 }
 
-                if (!temporaryFile.exists() || temporaryFile.length() == 0L) {
-                    throw Exception("Downloaded model file is empty")
+                if (temporaryFile.length() != totalBytes) {
+                    throw Exception("Incomplete model download")
                 }
 
-                if (modelFile.exists()) {
-                    modelFile.delete()
-                }
-
-                val moveSuccess = temporaryFile.renameTo(modelFile) || try {
-                    temporaryFile.copyTo(modelFile, overwrite = true)
-                    temporaryFile.delete()
-                    true
-                } catch (e: Exception) {
-                    false
-                }
-
-                if (!moveSuccess || !modelFile.exists() || modelFile.length() == 0L) {
+                if (!temporaryFile.renameTo(modelFile) || !isModelDownloaded()) {
                     throw Exception("Could not save the downloaded model")
                 }
 
@@ -159,19 +163,9 @@ class  AiDownloadManager @Inject constructor(
 
         } catch (exception: Exception) {
             temporaryFile.delete()
-            if (modelFile.exists() && modelFile.length() == 0L) {
-                modelFile.delete()
-            }
             Result.failure(exception)
         }
     }
 
-    fun isModelDownloaded(): Boolean {
-        val modelFile = File(
-            context.filesDir,
-            "${Constants.MODEL_DIRECTORY}/${Constants.MODEL_FILE_NAME}"
-        )
-
-        return modelFile.exists() && modelFile.length() > 0L
-    }
+    fun isModelDownloaded(): Boolean = modelFile.isFile && modelFile.length() == Constants.MODEL_SIZE_BYTES
 }

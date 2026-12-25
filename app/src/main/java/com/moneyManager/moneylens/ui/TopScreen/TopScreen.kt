@@ -25,7 +25,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,27 @@ fun TopScreen(navController: NavHostController) {
     val viewModel = hiltViewModel<TopViewModal>()
     val bottomNavItems by viewModel.bottomNavItems.collectAsState()
 
+    var showDownload by rememberSaveable { mutableStateOf(false) }
+
+    fun openVoice() {
+        showDownload = false
+        navController.navigate(AppScreens.VoiceScreen) { launchSingleTop = true }
+    }
+
+    if (showDownload) {
+        val state by viewModel.offlineAiState.collectAsStateWithLifecycle()
+        if (state.isModelDownloaded) {
+            LaunchedEffect(Unit) { openVoice() }
+        } else {
+            VoiceDownloadDialog(
+                state = state,
+                onDownload = viewModel::downloadModel,
+                onUseBasic = ::openVoice,
+                onDismiss = { showDownload = false }
+            )
+        }
+    }
+
     Scaffold(
         //bottom bar
         bottomBar = {
@@ -57,8 +80,8 @@ fun TopScreen(navController: NavHostController) {
     ) { padding ->
         TopScreenContents(
             viewModel = viewModel,
-            onProfileClick = {
-                navController.navigate(AppScreens.VoiceScreen)
+            onVoiceClick = {
+                if (viewModel.isVoiceModelReady()) openVoice() else showDownload = true
             },
             modifier = Modifier.padding(padding)
         )
@@ -71,7 +94,7 @@ fun TopScreen(navController: NavHostController) {
 fun TopScreenContents(
     viewModel: TopViewModal,
     modifier: Modifier = Modifier,
-    onProfileClick: () -> Unit = {}
+    onVoiceClick: () -> Unit = {}
 ) {
     val totalBalance by viewModel.totalBalance.collectAsState()
     val totalIncome by viewModel.totalIncome.collectAsState()
@@ -90,7 +113,7 @@ fun TopScreenContents(
             monthlyBudgetLimit = monthlyBudgetLimit,
             annualBudgetLimit = annualBudgetLimit,
             modifier = modifier,
-            onProfileClick = onProfileClick
+            onVoiceClick = onVoiceClick
         )
     } else {
 
@@ -103,7 +126,7 @@ fun TopScreenContents(
                 .verticalScroll(rememberScrollState())
         ) {
             // Top Bar
-            TopBar(onProfileClick = onProfileClick)
+            TopBar(onVoiceClick = onVoiceClick)
 
             // Cards Section
             TopScreenCardSection(
@@ -134,7 +157,7 @@ fun TopLanscapeMode(
     monthlyBudgetLimit: Double,
     annualBudgetLimit: Double,
     modifier: Modifier = Modifier,
-    onProfileClick: () -> Unit = {}
+    onVoiceClick: () -> Unit = {}
 ) {
     Row(
         modifier = modifier
@@ -152,7 +175,7 @@ fun TopLanscapeMode(
                 .padding(end = 8.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            TopBar(onProfileClick = onProfileClick)
+            TopBar(onVoiceClick = onVoiceClick)
             TopScreenCardSection(
                 totalBalance = totalBalance,
                 totalIncome = totalIncome,

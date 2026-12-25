@@ -3,6 +3,7 @@ package com.moneyManager.moneylens.ui.utils
 object Constants {
     const val MODEL_DIRECTORY = "models"
     const val MODEL_FILE_NAME = "gemma-3-1b.litertlm"
+    const val MODEL_SIZE_BYTES = 584_417_280L
 
     const val MODEL_DOWNLOAD_URL =
         "https://github.com/albinaprasad/moneylens-ai-models/releases/download/v1.0.0/Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm"

@@ -2,6 +2,7 @@ package com.moneyManager.moneylens.ui.TopScreen
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneyManager.moneylens.Ai_Handling.AiDownloadManager
 import com.moneyManager.moneylens.DataClass.BottomNavigationItems
 import com.moneyManager.moneylens.database.Entity.Dao.BudgetDao
 import com.moneyManager.moneylens.database.Entity.Dao.TransactionDao
@@ -19,10 +20,20 @@ import javax.inject.Inject
 
 @HiltViewModel
 class TopViewModal @Inject constructor(
+    private val models: AiDownloadManager,
     bottomNavigationRepository: BottomNavigationRepository,
     transactionDao: TransactionDao,
     private val budgetDao: BudgetDao
 ) : ViewModel() {
+    val offlineAiState = models.state
+
+    fun isVoiceModelReady(): Boolean {
+        models.refresh()
+        return offlineAiState.value.isModelDownloaded
+    }
+
+    fun downloadModel() = models.startDownload()
+
     private val _bottomNavItems = MutableStateFlow<List<BottomNavigationItems>>(emptyList())
     val bottomNavItems: StateFlow<List<BottomNavigationItems>> = _bottomNavItems
 
