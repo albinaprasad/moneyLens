@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -247,7 +249,7 @@ fun ExpenceIncomeBar(
                 TextButton(
                     onClick = { onTypeSelected(type) },
                     contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.heightIn(min = 24.dp)
+                    modifier = Modifier.heightIn(min = 24.dp).semantics { selected = isSelected }
                 ) {
                     Text(
                         type.label,

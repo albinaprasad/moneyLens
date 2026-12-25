@@ -64,6 +64,7 @@ import com.moneyManager.moneylens.ui.commonUiElements.CommonTopBar
  */
 @Composable
 fun VoiceInputScreen(
+    onReview: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     title: String = "Voice Search",
     showAutoSearchChip: Boolean = true,
@@ -75,6 +76,10 @@ fun VoiceInputScreen(
     val viewModel: VoiceScreenViewmodel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(uiState.aiResponse) {
+        uiState.aiResponse?.let { onReview(uiState.recognizedText, it) }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.initializeSpeechRecognizer(context.applicationContext)

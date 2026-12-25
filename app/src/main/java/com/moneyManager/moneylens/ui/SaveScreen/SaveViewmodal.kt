@@ -1,6 +1,9 @@
 package com.moneyManager.moneylens.ui.SaveScreen
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.SavedStateHandle
+import androidx.navigation.toRoute
+import com.moneyManager.moneylens.navigation.AppScreens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneyManager.moneylens.database.Entity.Account
@@ -30,10 +33,17 @@ data class BottomSheetUiState(
 
 @HiltViewModel
 class SaveViewmodal @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val saveRepo: SaveScreenRepository
 ) : ViewModel() {
 
-    private var _uiState = MutableStateFlow(AddTransactionState())
+    private val route = savedStateHandle.toRoute<AppScreens.SaveScreen>()
+    val transcript = route.transcript
+    private val _uiState = MutableStateFlow(
+        if (transcript.isBlank()) AddTransactionState() else voiceDraft(route.response)
+    )
+    val saving = MutableStateFlow(false)
+    val saveError = MutableStateFlow(false)
     val uiState: StateFlow<AddTransactionState> = _uiState.asStateFlow()
 
     private val _bottomSheetUiState = MutableStateFlow(BottomSheetUiState())
@@ -82,7 +92,9 @@ class SaveViewmodal @Inject constructor(
             allCategories.filter { it.type == uiState.type.name }
         }.collect { filteredCategories ->
             _bottomSheetUiState.update {
-                it.copy(categories = filteredCategories)
+                it.copy(categories = filteredCategories, selectedCategory = filteredCategories.find { category ->
+                    category.name == _uiState.value.category
+                })
             }
         }
     }
@@ -90,7 +102,9 @@ class SaveViewmodal @Inject constructor(
     suspend fun getAccountsToShow(){
         saveRepo.getAccounts().collect { accounts ->
             _bottomSheetUiState.update {
-                it.copy(accounts =accounts)
+                it.copy(accounts = accounts, selectedPaymentMode = accounts.find { account ->
+                    account.name == _uiState.value.paymentMode
+                })
             }
         }
     }
@@ -101,7 +115,8 @@ class SaveViewmodal @Inject constructor(
        return saveRepo.getAccountIcon(icon)
     }
     fun onTypeSelected(type: TransactionType) {
-        _uiState.update { it.copy(type = type, category = "Others") }
+        if (type == _uiState.value.type) return
+        _uiState.update { it.copy(type = type, category = type.defaultCategory) }
         _bottomSheetUiState.update { it.copy(selectedCategory = null) }
     }
 
@@ -136,8 +151,19 @@ class SaveViewmodal @Inject constructor(
     }
 
     fun saveTransaction(onSuccess: () -> Unit) {
+        val draft = _uiState.value
+        if (!draft.validAmount || !saving.compareAndSet(false, true)) return
+        saveError.value = false
         viewModelScope.launch {
-            saveRepo.saveTransaction(_uiState.value)
+            try {
+                saveRepo.saveTransaction(draft)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                saving.value = false
+                saveError.value = true
+                return@launch
+            }
             onSuccess()
         }
     }

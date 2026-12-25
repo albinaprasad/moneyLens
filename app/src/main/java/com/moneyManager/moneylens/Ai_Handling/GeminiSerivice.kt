@@ -2,13 +2,16 @@
 package com.moneyManager.moneylens.Ai_Handling
 
 import android.content.Context
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.moneyManager.moneylens.ui.utils.Constants
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,27 +79,25 @@ class GeminiService @Inject constructor(
             "Recognized speech is empty."
         }
 
-        engineMutex.withLock {
-
-            initializeEngine()
-
-            val conversationConfig = ConversationConfig(
-                systemInstruction = Contents.of(
-                    Constants.AI_SYSTEM_INSTRUCTION
-                )
-            )
-
-            engine!!.createConversation(conversationConfig).use { conversation ->
-
-                val response = conversation.sendMessage(
-                    """
-                    Extract the transaction details from this sentence:
-
-                    "$spokenText"
-                    """.trimIndent()
-                )
-
-                response.toString().trim()            }
+        extractTransaction(spokenText) {
+            try {
+                engineMutex.withLock {
+                    initializeEngine()
+                    val config = ConversationConfig(
+                        systemInstruction = Contents.of(Constants.AI_SYSTEM_INSTRUCTION),
+                        samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0),
+                        maxOutputToken = 160
+                    )
+                    checkNotNull(engine).createConversation(config).use { conversation ->
+                        conversation.sendMessage("Sentence: $spokenText").toString().trim()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("VoiceInput", "Using transcript fallback: ${error.javaClass.simpleName}")
+                ""
+            }
         }
     }
 }

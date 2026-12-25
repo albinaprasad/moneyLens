@@ -18,7 +18,7 @@ sealed class AppScreens {
     @Serializable
     data object Profile: AppScreens()
     @Serializable
-    data object SaveScreen: AppScreens()
+    data class SaveScreen(val transcript: String = "", val response: String = ""): AppScreens()
     @Serializable object SettingsScreen: AppScreens()
     @Serializable object InviteRoute: AppScreens()
     @Serializable object RateRoute: AppScreens()

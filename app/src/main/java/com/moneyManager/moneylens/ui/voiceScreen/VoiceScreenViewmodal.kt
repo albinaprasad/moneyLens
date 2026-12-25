@@ -23,7 +23,7 @@ data class VoiceInputUiState(
     val isListening: Boolean = false,
     val isProcessing: Boolean = false,
     val recognizedText: String = "",
-    val aiResponse: String = "",
+    val aiResponse: String? = null,
     val errorMessage: String? = null,
     val voiceLevel: Float = 0f // used for the animations level
 )
@@ -74,7 +74,6 @@ class VoiceScreenViewmodel @Inject constructor(
                 ?.firstOrNull()
                 .orEmpty()
 
-            Log.d("VoiceInput", "Recognized text: $spokenText")
 
             if (spokenText.isBlank()) {
                 _uiState.value = _uiState.value.copy(
@@ -91,7 +90,7 @@ class VoiceScreenViewmodel @Inject constructor(
                 isListening = false,
                 isProcessing = true,
                 recognizedText = spokenText,
-                aiResponse = "",
+                aiResponse = null,
                 voiceLevel = 0f,
                 errorMessage = null
             )
@@ -105,7 +104,6 @@ class VoiceScreenViewmodel @Inject constructor(
                         spokenText
                     )
 
-                    Log.d("VoiceInput", "Gemma response: $response")
 
                     _uiState.value = _uiState.value.copy(
                         isProcessing = false,
@@ -113,6 +111,8 @@ class VoiceScreenViewmodel @Inject constructor(
                         errorMessage = null
                     )
 
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (exception: Exception) {
 
                     Log.e(
@@ -123,8 +123,7 @@ class VoiceScreenViewmodel @Inject constructor(
 
                     _uiState.value = _uiState.value.copy(
                         isProcessing = false,
-                        errorMessage = exception.message
-                            ?: "Unable to process your transaction."
+                        aiResponse = ""
                     )
                 }
             }
@@ -170,6 +169,7 @@ class VoiceScreenViewmodel @Inject constructor(
     }
 
     fun startListening() {
+        if (_uiState.value.isProcessing || _uiState.value.isListening) return
 
         val recognizer = speechRecognizer ?: run {
             _uiState.value = _uiState.value.copy(

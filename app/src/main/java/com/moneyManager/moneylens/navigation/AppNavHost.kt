@@ -170,7 +170,11 @@ fun AppNavHost(navController: NavHostController) {
             }
 
             composable<AppScreens.VoiceScreen> {
-                VoiceInputScreen(onBack = {
+                VoiceInputScreen(onReview = { transcript, response ->
+                    navController.navigate(AppScreens.SaveScreen(transcript, response)) {
+                        popUpTo<AppScreens.VoiceScreen> { inclusive = true }
+                    }
+                }, onBack = {
                     navController.popBackStack()
                 })
             }
